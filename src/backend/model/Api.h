@@ -25,6 +25,7 @@
 #include "model/memory/Memory.h"
 #include "providers/ProviderManager.h"
 #include "utils/QmlHelpers.h"
+#include "model/secondary/SecondaryScreen.h"
 
 #include <QObject>
 
@@ -39,6 +40,8 @@ class ApiObject : public QObject {
 
     QML_CONST_PROPERTY(model::DeviceInfo, device)
     QML_CONST_PROPERTY(model::Keys, keys)
+    QML_CONST_PROPERTY(model::SecondaryScreen, secondary
+    )
     QML_READONLY_PROPERTY(model::Memory, memory)
     Q_PROPERTY(ObjectListModel* collections READ collections CONSTANT)
     Q_PROPERTY(ObjectListModel* allGames READ allGames CONSTANT)

@@ -22,15 +22,15 @@
 
 
 namespace model {
-ApiObject::ApiObject(const backend::CliArgs&, QObject* parent)
-    : QObject(parent)
-    , m_launch_game_file(nullptr)
-    , m_collections(new CollectionListModel(this))
-    , m_all_games(new GameListModel(this))
-{
-    connect(&m_memory, &model::Memory::dataChanged,
-            this, &ApiObject::memoryChanged);
-}
+    ApiObject::ApiObject(const backend::CliArgs &, QObject *parent)
+            : QObject(parent), m_launch_game_file(nullptr),
+              m_collections(new CollectionListModel(this)), m_all_games(new GameListModel(this)) {
+        connect(&m_memory, &model::Memory::dataChanged,
+                this, &ApiObject::memoryChanged);
+
+        m_secondary.setApi(
+                this);   // <-- NUOVA: dà all'oggetto la reference api per il QML offscreen
+    }
 
 void ApiObject::clearGameData()
 {

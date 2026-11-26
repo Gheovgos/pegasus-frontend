@@ -18,6 +18,7 @@
 #pragma once
 
 #include <QString>
+#include <QByteArray>
 
 
 namespace android {
@@ -35,5 +36,17 @@ QString run_am_call(const QStringList&);
 int run_script(const QStringList&);
 QString to_content_uri(const QString&);
 QString to_document_uri(const QString&);
+
+    bool has_secondary_display();
+
+    int secondary_width();
+
+    int secondary_height();
+
+    void secondary_show();
+
+    void secondary_show_image(const QByteArray &);
+
+    void secondary_hide();
 
 } // namespace android

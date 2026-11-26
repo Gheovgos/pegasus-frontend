@@ -226,4 +226,50 @@ QString to_document_uri(const QString& path)
     return uri_str;
 }
 
+    bool has_secondary_display() {
+        static constexpr auto JNI_METHOD = "secondaryAvailable";
+        static constexpr auto JNI_SIGNATURE = "()Z";
+        return QAndroidJniObject::callStaticMethod<jboolean>(jni_classname(), JNI_METHOD,
+                                                             JNI_SIGNATURE);
+    }
+
+    int secondary_width() {
+        static constexpr auto JNI_METHOD = "secondaryWidth";
+        static constexpr auto JNI_SIGNATURE = "()I";
+        return QAndroidJniObject::callStaticMethod<jint>(jni_classname(), JNI_METHOD,
+                                                         JNI_SIGNATURE);
+    }
+
+    int secondary_height() {
+        static constexpr auto JNI_METHOD = "secondaryHeight";
+        static constexpr auto JNI_SIGNATURE = "()I";
+        return QAndroidJniObject::callStaticMethod<jint>(jni_classname(), JNI_METHOD,
+                                                         JNI_SIGNATURE);
+    }
+
+    void secondary_show() {
+        static constexpr auto JNI_METHOD = "secondaryShow";
+        static constexpr auto JNI_SIGNATURE = "()V";
+        QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
+    }
+
+    void secondary_show_image(const QByteArray &png) {
+        static constexpr auto JNI_METHOD = "secondaryUpdate";
+        static constexpr auto JNI_SIGNATURE = "([B)V";
+
+        QAndroidJniEnvironment jni_env;
+        jbyteArray jni_arr = jni_env->NewByteArray(png.size());
+        jni_env->SetByteArrayRegion(jni_arr, 0, png.size(),
+                                    reinterpret_cast<const jbyte *>(png.constData()));
+        QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE,
+                                                  jni_arr);
+        jni_env->DeleteLocalRef(jni_arr);
+    }
+
+    void secondary_hide() {
+        static constexpr auto JNI_METHOD = "secondaryHide";
+        static constexpr auto JNI_SIGNATURE = "()V";
+        QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
+    }
+
 } // namespace android
