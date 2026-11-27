@@ -49,6 +49,9 @@ import java.util.LinkedList;
 import java.util.List;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 
 public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity {
@@ -290,7 +293,11 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
 
     // ---- Secondary display (dual screen) support ----
 
-    private static byte[] m_pending_png;
+    // ---- Frame transport: the Qt thread writes, the UI thread reads ----
+    private static ByteBuffer m_frame_buf;
+    private static int m_frame_w, m_frame_h;
+    private static Bitmap m_frame_bmp;   // last frame, kept to paint a Presentation shown late
+    private static final AtomicBoolean m_frame_busy = new AtomicBoolean(false);
 
     private static Display secondaryDisplay() {
         if (m_self == null)
@@ -332,8 +339,8 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
             try {
                 m_presentation = new DualScreen(m_self, display);
                 m_presentation.show();
-                if (m_pending_png != null)
-                    m_presentation.showImage(m_pending_png);
+                if (m_frame_bmp != null)
+                    m_presentation.showBitmap(m_frame_bmp);
             } catch (Exception e) {
                 android.util.Log.w("Pegasus/dualscreen", e.toString());
                 m_presentation = null;
@@ -346,7 +353,7 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
             return;
 
         m_self.runOnUiThread(() -> {
-            m_pending_png = null;
+            m_frame_bmp = null;
             if (m_presentation != null) {
                 m_presentation.dismiss();
                 m_presentation = null;
@@ -354,14 +361,49 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
         });
     }
 
-    public static void secondaryUpdate(byte[] png) {
-        if (m_self == null)
-            return;
+    // Qt thread. Returns null if the previous frame is still being consumed (drop this one).
+    public static ByteBuffer secondaryBeginFrame(int w, int h) {
+        if (!m_frame_busy.compareAndSet(false, true))
+            return null;
+        if (m_frame_buf == null || m_frame_w != w || m_frame_h != h) {
+            m_frame_buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
+            m_frame_w = w;
+            m_frame_h = h;
+        }
+        return m_frame_buf;
+    }
 
+    // Qt thread. Gives up the buffer without showing it.
+    public static void secondaryAbortFrame() {
+        m_frame_busy.set(false);
+    }
+
+    // Qt thread. The buffer has been filled.
+    public static void secondaryCommitFrame() {
+        if (m_self == null) {
+            m_frame_busy.set(false);
+            return;
+        }
         m_self.runOnUiThread(() -> {
-            m_pending_png = png;
-            if (m_presentation != null && m_presentation.isShowing())
-                m_presentation.showImage(png);
+            try {
+                applyFrame();
+            } finally {
+                m_frame_busy.set(false);
+            }
         });
+    }
+
+    // UI thread only
+    private static void applyFrame() {
+        final int w = m_frame_w;
+        final int h = m_frame_h;
+        if (m_frame_bmp == null || m_frame_bmp.getWidth() != w || m_frame_bmp.getHeight() != h)
+            m_frame_bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+
+        m_frame_buf.rewind();
+        m_frame_bmp.copyPixelsFromBuffer(m_frame_buf);
+
+        if (m_presentation != null && m_presentation.isShowing())
+            m_presentation.showBitmap(m_frame_bmp);
     }
 }

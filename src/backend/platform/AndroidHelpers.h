@@ -18,6 +18,7 @@
 #pragma once
 
 #include <QString>
+#include <QImage>
 #include <QByteArray>
 
 
@@ -45,7 +46,8 @@ QString to_document_uri(const QString&);
 
     void secondary_show();
 
-    void secondary_show_image(const QByteArray &);
+// Returns false if the frame was dropped (the Android side is still busy)
+    bool secondary_push_frame(const QImage &rgba_premultiplied);
 
     void secondary_hide();
 

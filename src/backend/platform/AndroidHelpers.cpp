@@ -25,6 +25,10 @@
 #include <QtAndroidExtras/QAndroidJniEnvironment>
 #include <QtAndroidExtras/QAndroidJniObject>
 #include <QUrl>
+#include <QImage>
+#include <QAndroidJniEnvironment>
+#include <QAndroidJniObject>
+#include <cstring>
 
 
 namespace {
@@ -253,17 +257,31 @@ QString to_document_uri(const QString& path)
         QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
     }
 
-    void secondary_show_image(const QByteArray &png) {
-        static constexpr auto JNI_METHOD = "secondaryUpdate";
-        static constexpr auto JNI_SIGNATURE = "([B)V";
+    bool secondary_push_frame(const QImage &img) {
+        static const char *const ACTIVITY = "org/pegasus_frontend/android/MainActivity";
 
-        QAndroidJniEnvironment jni_env;
-        jbyteArray jni_arr = jni_env->NewByteArray(png.size());
-        jni_env->SetByteArrayRegion(jni_arr, 0, png.size(),
-                                    reinterpret_cast<const jbyte *>(png.constData()));
-        QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE,
-                                                  jni_arr);
-        jni_env->DeleteLocalRef(jni_arr);
+        QAndroidJniEnvironment env;
+        QAndroidJniObject buffer = QAndroidJniObject::callStaticObjectMethod(
+                ACTIVITY, "secondaryBeginFrame", "(II)Ljava/nio/ByteBuffer;",
+                static_cast<jint>(img.width()), static_cast<jint>(img.height()));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return false;
+        }
+        if (!buffer.isValid())
+            return false;  // the previous frame is still being consumed
+
+        void *const dst = env->GetDirectBufferAddress(buffer.object());
+        const jlong capacity = env->GetDirectBufferCapacity(buffer.object());
+        const qint64 size = img.sizeInBytes();
+        if (!dst || capacity < size || img.bytesPerLine() != img.width() * 4) {
+            QAndroidJniObject::callStaticMethod<void>(ACTIVITY, "secondaryAbortFrame", "()V");
+            return false;
+        }
+
+        std::memcpy(dst, img.constBits(), static_cast<size_t>(size));
+        QAndroidJniObject::callStaticMethod<void>(ACTIVITY, "secondaryCommitFrame", "()V");
+        return true;
     }
 
     void secondary_hide() {

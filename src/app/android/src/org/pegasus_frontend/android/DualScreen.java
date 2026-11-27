@@ -3,7 +3,6 @@ package org.pegasus_frontend.android;
 import android.app.Presentation;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.view.Display;
 import android.view.MotionEvent;
@@ -31,13 +30,10 @@ public class DualScreen extends Presentation {
         setContentView(m_view);
     }
 
-    public void showImage(byte[] png) {
-        final Bitmap bmp = BitmapFactory.decodeByteArray(png, 0, png.length);
-        if (bmp == null)
-            return;
+    public void showBitmap(Bitmap bmp) {
         m_bmp_w = bmp.getWidth();
         m_bmp_h = bmp.getHeight();
-        m_view.setImageBitmap(bmp);
+        m_view.setImageBitmap(bmp);   // new drawable each time: forces a redraw of the reused bitmap
     }
 
     // View coordinates -> frame (image) coordinates, accounting for FIT_CENTER letterboxing

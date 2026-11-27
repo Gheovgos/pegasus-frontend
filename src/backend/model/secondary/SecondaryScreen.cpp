@@ -16,7 +16,6 @@
 #include "platform/AndroidHelpers.h"
 #endif
 
-#include <QBuffer>
 #include <QImage>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
@@ -177,7 +176,7 @@ namespace model {
         m_active = true;
         emit activeChanged();
         m_dirty = true;
-        m_frame_timer.start(100);  // ~10 fps
+        m_frame_timer.start(33);  // ~30 fps
     }
 
     void SecondaryScreen::pushFrame()
@@ -207,13 +206,11 @@ namespace model {
             return;
         }
 
-        QByteArray png_data;
-        QBuffer buffer(&png_data);
-        buffer.open(QIODevice::WriteOnly);
-        frame.save(&buffer, "PNG");
-
 #ifdef Q_OS_ANDROID
-        android::secondary_show_image(png_data);
+        // QImage ARGB32_Premultiplied -> the byte order Android's ARGB_8888 expects (R,G,B,A)
+        const QImage rgba = frame.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+        if (!android::secondary_push_frame(rgba))
+            m_dirty = true;  // dropped: try again on the next tick
 #endif
     }
 
