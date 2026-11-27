@@ -282,13 +282,15 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
 
     public static String toContentUri(String path) {
         final Uri uri = FileProvider.getUriForFile(
-            m_self,
-            "org.pegasus_frontend.android.files",
-            new File(path));
+                m_self,
+                m_self.getPackageName() + ".files",
+                new File(path));
         return uri.toString();
     }
 
     // ---- Secondary display (dual screen) support ----
+
+    private static byte[] m_pending_png;
 
     private static Display secondaryDisplay() {
         if (m_self == null)
@@ -330,6 +332,8 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
             try {
                 m_presentation = new DualScreen(m_self, display);
                 m_presentation.show();
+                if (m_pending_png != null)
+                    m_presentation.showImage(m_pending_png);
             } catch (Exception e) {
                 android.util.Log.w("Pegasus/dualscreen", e.toString());
                 m_presentation = null;
@@ -342,6 +346,7 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
             return;
 
         m_self.runOnUiThread(() -> {
+            m_pending_png = null;
             if (m_presentation != null) {
                 m_presentation.dismiss();
                 m_presentation = null;
@@ -354,6 +359,7 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
             return;
 
         m_self.runOnUiThread(() -> {
+            m_pending_png = png;
             if (m_presentation != null && m_presentation.isShowing())
                 m_presentation.showImage(png);
         });

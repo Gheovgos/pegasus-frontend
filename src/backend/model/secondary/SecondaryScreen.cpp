@@ -30,6 +30,19 @@
 #include <QSurfaceFormat>
 #include <QUrl>
 
+#include <QCoreApplication>
+#include <QMouseEvent>
+#include <QMutex>
+#include <QMutexLocker>
+
+#ifdef Q_OS_ANDROID
+#include <jni.h>
+#endif
+
+namespace {
+    QMutex g_instance_mutex;
+    model::SecondaryScreen *g_instance = nullptr;
+} // namespace
 
 namespace model {
 
@@ -62,6 +75,8 @@ namespace model {
 
     void SecondaryScreen::load(const QUrl& qml_file)
     {
+
+
         if (!available()) {
             Log::warning(LOGMSG("Secondary screen requested, but no secondary display found"));
             return;
@@ -70,8 +85,8 @@ namespace model {
 
 #ifdef Q_OS_ANDROID
         android::secondary_show();
-    m_display_width = android::secondary_width();
-    m_display_height = android::secondary_height();
+        m_display_width = android::secondary_width();
+        m_display_height = android::secondary_height();
 #endif
         if (m_display_width <= 0 || m_display_height <= 0) {
             Log::warning(LOGMSG("Secondary display has invalid metrics"));
@@ -97,6 +112,8 @@ namespace model {
 
         // 2. Render control + window (never shown)
         m_rc = new QQuickRenderControl(this);
+        connect(m_rc, &QQuickRenderControl::sceneChanged, this, [this] { m_dirty = true; });
+        connect(m_rc, &QQuickRenderControl::renderRequested, this, [this] { m_dirty = true; });
         m_window = new QQuickWindow(m_rc);
         m_window->setGeometry(0, 0, m_display_width, m_display_height);
 
@@ -110,7 +127,7 @@ namespace model {
 #ifdef Q_OS_ANDROID
         m_engine->addImageProvider(QStringLiteral("androidicons"), new AndroidAppIconProvider);
 #endif
-        connect(m_engine, &QQmlEngine::quit, this, &SecondaryScreen::hide);
+        connect(m_engine, &QQmlEngine::quit, this, &SecondaryScreen::hide, Qt::QueuedConnection);
         if (m_api) {
             m_engine->rootContext()->setContextProperty(QStringLiteral("api"), m_api);
             m_engine->rootContext()->setContextProperty(QStringLiteral("Api"), m_api);
@@ -151,8 +168,15 @@ namespace model {
         m_window->setRenderTarget(m_fbo);
         m_gl->doneCurrent();
 
+
+        {
+            QMutexLocker lock(&g_instance_mutex);
+            g_instance = this;
+        }
+
         m_active = true;
         emit activeChanged();
+        m_dirty = true;
         m_frame_timer.start(100);  // ~10 fps
     }
 
@@ -160,8 +184,12 @@ namespace model {
     {
         if (!m_active || !m_rc || !m_gl || !m_fbo)
             return;
+        if (!m_dirty)
+            return;
+        m_dirty = false;
 
         if (!m_gl->makeCurrent(m_gl_surface)) {
+            m_dirty = true;  // retry on the next tick
             Log::warning(LOGMSG("Secondary screen: makeCurrent failed while rendering"));
             return;
         }
@@ -191,6 +219,14 @@ namespace model {
 
     void SecondaryScreen::hide()
     {
+        {
+            QMutexLocker lock(&g_instance_mutex);
+            if (g_instance == this)
+                g_instance = nullptr;
+        }
+
+        m_dirty = true;
+
         m_frame_timer.stop();
         if (m_active) {
             m_active = false;
@@ -225,4 +261,73 @@ namespace model {
 #endif
     }
 
+    void SecondaryScreen::setGame(QObject *game) {
+        if (m_game == game)
+            return;
+
+        if (m_game)
+            disconnect(m_game, nullptr, this, nullptr);
+
+        m_game = game;
+
+        // If the game is destroyed (eg. the game list was reloaded), the QPointer
+        // turns null by itself; just let the QML know and redraw
+        if (m_game) {
+            connect(m_game, &QObject::destroyed, this, [this] {
+                emit gameChanged();
+                m_dirty = true;
+            });
+        }
+
+        emit gameChanged();
+        m_dirty = true;
+    }
+
+    void SecondaryScreen::postTouch(int action, float x, float y) {
+        QMutexLocker lock(&g_instance_mutex);
+        SecondaryScreen *const self = g_instance;
+        if (!self)
+            return;
+
+        // The mutex is held until the event is queued; hide() clears g_instance
+        // under the same mutex, so `self` can't be deleted in between.
+        QMetaObject::invokeMethod(self, [self, action, x, y] {
+            self->injectTouch(action, x, y);
+        }, Qt::QueuedConnection);
+    }
+
+    void SecondaryScreen::injectTouch(int action, float x, float y) {
+        if (!m_active || !m_window)
+            return;
+
+        QEvent::Type type;
+        Qt::MouseButton button = Qt::LeftButton;
+        Qt::MouseButtons buttons = Qt::LeftButton;
+        switch (action) {
+            case 0:
+                type = QEvent::MouseButtonPress;
+                break;
+            case 1:
+                type = QEvent::MouseMove;
+                button = Qt::NoButton;
+                break;
+            default:
+                type = QEvent::MouseButtonRelease;
+                buttons = Qt::NoButton;
+                break;
+        }
+
+        const QPointF pos(x, y);
+        QMouseEvent event(type, pos, pos, pos, button, buttons, Qt::NoModifier);
+        QCoreApplication::sendEvent(m_window, &event);
+    }
+
 } // namespace model
+
+#ifdef Q_OS_ANDROID
+extern "C" JNIEXPORT void JNICALL
+Java_org_pegasus_1frontend_android_DualScreen_nativeTouch(JNIEnv*, jclass, jint action, jfloat x, jfloat y)
+{
+    model::SecondaryScreen::postTouch(action, x, y);
+}
+#endif

@@ -9,6 +9,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QTimer>
 
 class QQmlEngine;
@@ -31,6 +32,13 @@ namespace model {
         Q_PROPERTY(int displayWidth READ displayWidth CONSTANT)
         Q_PROPERTY(int displayHeight READ displayHeight CONSTANT)
 
+        Q_PROPERTY(QObject
+        *
+        game READ
+        game WRITE
+        setGame NOTIFY
+        gameChanged)
+
     public:
         explicit SecondaryScreen(QObject* parent = nullptr);
         ~SecondaryScreen() override;
@@ -45,8 +53,16 @@ namespace model {
         Q_INVOKABLE void load(const QUrl& qml_file);
         Q_INVOKABLE void hide();
 
+        QObject *game() const { return m_game.data(); }
+
+        void setGame(QObject *game);
+
+        static void postTouch(int action, float x, float y);
+
         signals:
                 void activeChanged();
+
+        void gameChanged();
 
     private slots:
                 void pushFrame();
@@ -60,6 +76,10 @@ namespace model {
         QOffscreenSurface* m_gl_surface = nullptr;
         QOpenGLFramebufferObject* m_fbo = nullptr;
         QTimer m_frame_timer;
+        QPointer <QObject> m_game;
+
+        void injectTouch(int action, float x, float y);   // Qt thread only
+        bool m_dirty = true;
         int m_display_width = 0;
         int m_display_height = 0;
         bool m_active = false;
