@@ -23,9 +23,9 @@
 #include "model/device/DeviceInfo.h"
 #include "model/keys/Keys.h"
 #include "model/memory/Memory.h"
+#include "model/secondary/SecondaryScreen.h"
 #include "providers/ProviderManager.h"
 #include "utils/QmlHelpers.h"
-#include "model/secondary/SecondaryScreen.h"
 
 #include <QObject>
 

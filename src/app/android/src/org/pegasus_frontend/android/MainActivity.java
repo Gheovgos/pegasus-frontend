@@ -52,6 +52,9 @@ import android.view.Display;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.concurrent.atomic.AtomicBoolean;
+import android.graphics.Point;
+import android.os.Handler;
+import android.os.Looper;
 
 
 public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity {
@@ -67,6 +70,7 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
         super.onStart();
         m_self = this;
         m_pm = getPackageManager();
+        registerDisplayListener();
 
         ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
         m_icon_density = am.getLauncherLargeIconDensity();
@@ -291,6 +295,20 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
         return uri.toString();
     }
 
+    @Override
+    protected void onDestroy() {
+        if (m_display_listener != null) {
+            final DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+            dm.unregisterDisplayListener(m_display_listener);
+            m_display_listener = null;
+        }
+        if (m_presentation != null) {
+            m_presentation.dismiss();
+            m_presentation = null;
+        }
+        super.onDestroy();
+    }
+
     // ---- Secondary display (dual screen) support ----
 
     // ---- Frame transport: the Qt thread writes, the UI thread reads ----
@@ -298,6 +316,8 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
     private static int m_frame_w, m_frame_h;
     private static Bitmap m_frame_bmp;   // last frame, kept to paint a Presentation shown late
     private static final AtomicBoolean m_frame_busy = new AtomicBoolean(false);
+    private static native void nativeDisplaysChanged();
+    private static DisplayManager.DisplayListener m_display_listener;
 
     private static Display secondaryDisplay() {
         if (m_self == null)
@@ -307,18 +327,57 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
         return displays.length > 0 ? displays[0] : null;
     }
 
+    private void registerDisplayListener() {
+        if (m_display_listener != null)
+            return;
+
+        m_display_listener = new DisplayManager.DisplayListener() {
+            @Override public void onDisplayAdded(int displayId) { notifyDisplaysChanged(); }
+            @Override public void onDisplayRemoved(int displayId) { notifyDisplaysChanged(); }
+            @Override public void onDisplayChanged(int displayId) { notifyDisplaysChanged(); }
+        };
+        final DisplayManager dm = (DisplayManager) getSystemService(Context.DISPLAY_SERVICE);
+        dm.registerDisplayListener(m_display_listener, new Handler(Looper.getMainLooper()));
+    }
+
+    private static void notifyDisplaysChanged() {
+        try {
+            nativeDisplaysChanged();
+        } catch (UnsatisfiedLinkError e) {
+            android.util.Log.w("Pegasus/dualscreen", "nativeDisplaysChanged not linked: " + e);
+        }
+    }
+
+    // True if Pegasus is the default home app (launcher)
+    private static boolean isDefaultLauncher() {
+        final Intent home = new Intent(Intent.ACTION_MAIN);
+        home.addCategory(Intent.CATEGORY_HOME);
+        final ResolveInfo info = m_pm.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        return info != null
+                && info.activityInfo != null
+                && m_self.getPackageName().equals(info.activityInfo.packageName);
+    }
+
     public static boolean secondaryAvailable() {
         return secondaryDisplay() != null;
     }
 
     public static int secondaryWidth() {
         final Display display = secondaryDisplay();
-        return display != null ? display.getWidth() : 0;
+        if (display == null)
+            return 0;
+        final Point size = new Point();
+        display.getRealSize(size);
+        return size.x;
     }
 
     public static int secondaryHeight() {
         final Display display = secondaryDisplay();
-        return display != null ? display.getHeight() : 0;
+        if (display == null)
+            return 0;
+        final Point size = new Point();
+        display.getRealSize(size);
+        return size.y;
     }
 
     public static void secondaryShow() {
@@ -337,7 +396,7 @@ public class MainActivity extends org.qtproject.qt5.android.bindings.QtActivity 
             }
 
             try {
-                m_presentation = new DualScreen(m_self, display);
+                m_presentation = new DualScreen(m_self, display, isDefaultLauncher());
                 m_presentation.show();
                 if (m_frame_bmp != null)
                     m_presentation.showBitmap(m_frame_bmp);

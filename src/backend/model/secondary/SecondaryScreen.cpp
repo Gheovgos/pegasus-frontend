@@ -5,6 +5,15 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <http://www.gnu.org/licenses/>.
+
 
 #include "SecondaryScreen.h"
 
@@ -16,7 +25,12 @@
 #include "platform/AndroidHelpers.h"
 #endif
 
+#include <QCoreApplication>
 #include <QImage>
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QMutex>
+#include <QMutexLocker>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
@@ -27,33 +41,41 @@
 #include <QQuickRenderControl>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
-#include <QUrl>
-#include <QCoreApplication>
-#include <QMouseEvent>
-#include <QMutex>
-#include <QMutexLocker>
 #include <QWindow>
 
 #ifdef Q_OS_ANDROID
 #include <jni.h>
 #endif
 
+
 namespace {
-    QMutex g_instance_mutex;
-    model::SecondaryScreen *g_instance = nullptr;
+    QMutex g_mutex;
+    model::SecondaryScreen *g_active = nullptr;  // current session: receives touch input
+    model::SecondaryScreen *g_object = nullptr;  // alive object: receives display changes
 } // namespace
+
 
 namespace model {
 
-    SecondaryScreen::SecondaryScreen(QObject* parent)
-            : QObject(parent)
+    SecondaryScreen::SecondaryScreen(QObject *parent) : QObject(parent)
     {
         connect(&m_frame_timer, &QTimer::timeout, this, &SecondaryScreen::pushFrame);
+
+        m_display_debounce.setSingleShot(true);
+        m_display_debounce.setInterval(250);  // display events often come in bursts
+        connect(&m_display_debounce, &QTimer::timeout, this, &SecondaryScreen::onDisplaysChanged);
+
+        QMutexLocker lock(&g_mutex);
+        g_object = this;
     }
 
     SecondaryScreen::~SecondaryScreen()
     {
         hide();
+
+        QMutexLocker lock(&g_mutex);
+        if (g_object == this)
+            g_object = nullptr;
     }
 
     void SecondaryScreen::setApi(QObject* api)
@@ -74,18 +96,26 @@ namespace model {
 
     void SecondaryScreen::load(const QUrl& qml_file)
     {
+        // Remember the request: if the display is not there (yet), it is retried when it shows up
+        m_qml_url = qml_file;
+        m_requested = true;
+
         if (!available()) {
             Log::warning(LOGMSG("Secondary screen requested, but no secondary display found"));
             return;
         }
-        hide();  // clean up any previous session
+        teardown(false);  // keeps the Presentation (and its last frame): no flicker on reloads
 
 #ifdef Q_OS_ANDROID
         android::secondary_show();
-        m_display_width = android::secondary_width();
-        m_display_height = android::secondary_height();
+    const int width = android::secondary_width();
+    const int height = android::secondary_height();
+    if (width != m_display_width || height != m_display_height) {
+        m_display_width = width;
+        m_display_height = height;
+        emit displayChanged();
+    }
 #endif
-
         if (m_display_width <= 0 || m_display_height <= 0) {
             Log::warning(LOGMSG("Secondary display has invalid metrics"));
             return;
@@ -131,7 +161,7 @@ namespace model {
             m_engine->rootContext()->setContextProperty(QStringLiteral("Api"), m_api);
         }
 
-        // 4. Load the theme's QML
+        // 4. Load the QML
         QQmlComponent component(m_engine, qml_file);
         if (component.isError()) {
             Log::warning(LOGMSG("Secondary screen: QML load failed: %1").arg(component.errorString()));
@@ -152,8 +182,8 @@ namespace model {
             return;
         }
         root_item->setParentItem(m_window->contentItem());
-        m_root_item = root_item;
         root_item->setSize(QSizeF(m_display_width, m_display_height));
+        m_root_item = root_item;
 
         // 5. Initialize the scene graph on the offscreen context, with an FBO target
         if (!m_gl->makeCurrent(m_gl_surface)) {
@@ -168,24 +198,15 @@ namespace model {
         m_gl->doneCurrent();
 
         {
-            QMutexLocker lock(&g_instance_mutex);
-            g_instance = this;
+            QMutexLocker lock(&g_mutex);
+            g_active = this;
         }
-        // Focus is applied after the first turn of the event loop, once the scene graph is set up
-        QTimer::singleShot(0, this, [this] {
-            if (!m_window || !m_root_item)
-                return;
-            QFocusEvent focus_in(QEvent::FocusIn);
-            QCoreApplication::sendEvent(m_window, &focus_in);
-            m_window->contentItem()->setFocus(true, Qt::OtherFocusReason);
-            m_root_item->forceActiveFocus(Qt::OtherFocusReason);
-        });
 
         m_active = true;
         QCoreApplication::instance()->installEventFilter(this);
         emit activeChanged();
         m_dirty = true;
-        m_frame_timer.start(33);  // ~30 fps
+        m_frame_timer.start(33);  // ~30 fps, frames are only produced when the scene changes
     }
 
     void SecondaryScreen::pushFrame()
@@ -218,23 +239,27 @@ namespace model {
 #ifdef Q_OS_ANDROID
         // QImage ARGB32_Premultiplied -> the byte order Android's ARGB_8888 expects (R,G,B,A)
         const QImage rgba = frame.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
-            if (!android::secondary_push_frame(rgba))
-                m_dirty = true;  // dropped: try again on the next tick
+        if (!android::secondary_push_frame(rgba))
+        m_dirty = true;  // dropped (the Android side is busy): try again on the next tick
 #endif
     }
 
     void SecondaryScreen::hide()
     {
+        m_requested = false;
+        teardown(true);
+    }
 
+    void SecondaryScreen::teardown(bool dismiss_presentation) {
         m_root_item = nullptr;
 
         if (QCoreApplication *const app = QCoreApplication::instance())
             app->removeEventFilter(this);
 
         {
-            QMutexLocker lock(&g_instance_mutex);
-            if (g_instance == this)
-                g_instance = nullptr;
+            QMutexLocker lock(&g_mutex);
+            if (g_active == this)
+                g_active = nullptr;
         }
 
         m_dirty = true;
@@ -259,7 +284,7 @@ namespace model {
             m_fbo = nullptr;
             m_gl->doneCurrent();
         }
-        delete m_fbo;       // no-op if already deleted above
+        delete m_fbo;  // no-op if already deleted above
         m_fbo = nullptr;
         delete m_rc;
         m_rc = nullptr;
@@ -269,7 +294,10 @@ namespace model {
         m_gl = nullptr;
 
 #ifdef Q_OS_ANDROID
+        if (dismiss_presentation)
         android::secondary_hide();
+#else
+        Q_UNUSED(dismiss_presentation)
 #endif
     }
 
@@ -296,12 +324,12 @@ namespace model {
     }
 
     void SecondaryScreen::postTouch(int action, float x, float y) {
-        QMutexLocker lock(&g_instance_mutex);
-        SecondaryScreen *const self = g_instance;
+        QMutexLocker lock(&g_mutex);
+        SecondaryScreen *const self = g_active;
         if (!self)
             return;
 
-        // The mutex is held until the event is queued; hide() clears g_instance
+        // The mutex is held until the event is queued; teardown() clears g_active
         // under the same mutex, so `self` can't be deleted in between.
         QMetaObject::invokeMethod(self, [self, action, x, y] {
             self->injectTouch(action, x, y);
@@ -335,49 +363,71 @@ namespace model {
     }
 
     bool SecondaryScreen::eventFilter(QObject *watched, QEvent *event) {
-        if (!m_active || !m_window || watched == m_window)
+        if (!m_active || !m_root_item)
             return false;
         if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
             return false;
-
-        ++m_keys_seen;   // TEMP
-        const char *const last = watched->metaObject()->className();   // TEMP
-
-        // only the window-level delivery: items receive the same event again afterwards
-        if (!qobject_cast<QWindow *>(watched)) {
-            m_debug_keys = QStringLiteral("seen=%1 win=%2 fwd=%3 last=%4 (not a window)")
-                    .arg(m_keys_seen).arg(m_keys_win).arg(m_keys_fwd).arg(
-                    QString::fromLatin1(last));
-            emit debugKeysChanged();
+        // Only the window-level delivery: the items of the main window get the same event afterwards
+        if (!qobject_cast<QWindow *>(watched))
             return false;
-        }
-        ++m_keys_win;   // TEMP
 
-        // inclusive: send a copy to the secondary window, the original goes on to the main one
+        // The offscreen window never gets real input focus, so the copy is addressed to the
+        // root item directly. The original event continues to the main window as usual.
         QKeyEvent copy(*static_cast<QKeyEvent *>(event));
-        QString focus_desc = QStringLiteral("none");
-        if (QQuickItem *const focus_item = m_window->activeFocusItem()) {
-            focus_desc = QString::fromLatin1(focus_item->metaObject()->className());
-            QCoreApplication::sendEvent(m_window, &copy);
-            ++m_keys_fwd;
-        } else if (m_root_item) {
-            QCoreApplication::sendEvent(m_root_item, &copy);   // fallback: no active focus item
-            ++m_keys_fwd;
-        }
-
-        m_debug_keys = QStringLiteral("seen=%1 win=%2 fwd=%3 last=%4 focus=%5")
-                .arg(m_keys_seen).arg(m_keys_win).arg(m_keys_fwd)
-                .arg(QString::fromLatin1(last), focus_desc);   // TEMP
-        emit debugKeysChanged();   // TEMP
+        QCoreApplication::sendEvent(m_root_item, &copy);
         return false;
     }
 
+    void SecondaryScreen::postDisplaysChanged() {
+        QMutexLocker lock(&g_mutex);
+        SecondaryScreen *const self = g_object;
+        if (!self)
+            return;
+
+        QMetaObject::invokeMethod(self, [self] {
+            self->m_display_debounce.start();
+        }, Qt::QueuedConnection);
+    }
+
+    void SecondaryScreen::onDisplaysChanged() {
+        const bool now_available = available();
+        if (now_available != m_last_available) {
+            m_last_available = now_available;
+            emit availableChanged();
+        }
+
+        if (!m_requested)
+            return;
+
+        if (!now_available) {
+            if (m_active)
+                teardown(true);  // the request is kept: the screen comes back with the display
+            return;
+        }
+
+        bool size_changed = false;
+#ifdef Q_OS_ANDROID
+        size_changed = m_active
+        && (android::secondary_width() != m_display_width
+            || android::secondary_height() != m_display_height);
+#endif
+        if (!m_active || size_changed)
+            load(m_qml_url);
+    }
+
 } // namespace model
+
 
 #ifdef Q_OS_ANDROID
 extern "C" JNIEXPORT void JNICALL
 Java_org_pegasus_1frontend_android_DualScreen_nativeTouch(JNIEnv*, jclass, jint action, jfloat x, jfloat y)
 {
     model::SecondaryScreen::postTouch(action, x, y);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_pegasus_1frontend_android_MainActivity_nativeDisplaysChanged(JNIEnv*, jclass)
+{
+    model::SecondaryScreen::postDisplaysChanged();
 }
 #endif
