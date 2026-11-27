@@ -20,6 +20,8 @@ class QOffscreenSurface;
 class QOpenGLFramebufferObject;
 class QUrl;
 
+class QQuickItem;
+
 namespace model {
 
 /// Exposes an optional secondary "presentation" display (eg. the lower
@@ -39,9 +41,16 @@ namespace model {
         setGame NOTIFY
         gameChanged)
 
+        Q_PROPERTY(QString
+        debugKeys READ
+        debugKeys NOTIFY
+        debugKeysChanged)   // TEMP
+
     public:
         explicit SecondaryScreen(QObject* parent = nullptr);
         ~SecondaryScreen() override;
+
+        QString debugKeys() const { return m_debug_keys; }   // TEMP
 
         void setApi(QObject* api);
 
@@ -64,6 +73,8 @@ namespace model {
 
         void gameChanged();
 
+        void debugKeysChanged();   // TEMP
+
     private slots:
                 void pushFrame();
 
@@ -83,6 +94,14 @@ namespace model {
         int m_display_width = 0;
         int m_display_height = 0;
         bool m_active = false;
+
+        bool eventFilter(QObject *watched, QEvent *event) override;
+
+        QQuickItem *m_root_item = nullptr;
+        QString m_debug_keys = QStringLiteral("no key events yet");   // TEMP
+        int m_keys_seen = 0;   // TEMP
+        int m_keys_win = 0;    // TEMP
+        int m_keys_fwd = 0;    // TEMP
     };
 
 } // namespace model

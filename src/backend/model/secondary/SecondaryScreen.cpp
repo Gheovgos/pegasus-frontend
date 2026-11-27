@@ -28,11 +28,11 @@
 #include <QQuickWindow>
 #include <QSurfaceFormat>
 #include <QUrl>
-
 #include <QCoreApplication>
 #include <QMouseEvent>
 #include <QMutex>
 #include <QMutexLocker>
+#include <QWindow>
 
 #ifdef Q_OS_ANDROID
 #include <jni.h>
@@ -74,8 +74,6 @@ namespace model {
 
     void SecondaryScreen::load(const QUrl& qml_file)
     {
-
-
         if (!available()) {
             Log::warning(LOGMSG("Secondary screen requested, but no secondary display found"));
             return;
@@ -87,6 +85,7 @@ namespace model {
         m_display_width = android::secondary_width();
         m_display_height = android::secondary_height();
 #endif
+
         if (m_display_width <= 0 || m_display_height <= 0) {
             Log::warning(LOGMSG("Secondary display has invalid metrics"));
             return;
@@ -153,6 +152,7 @@ namespace model {
             return;
         }
         root_item->setParentItem(m_window->contentItem());
+        m_root_item = root_item;
         root_item->setSize(QSizeF(m_display_width, m_display_height));
 
         // 5. Initialize the scene graph on the offscreen context, with an FBO target
@@ -167,13 +167,22 @@ namespace model {
         m_window->setRenderTarget(m_fbo);
         m_gl->doneCurrent();
 
-
         {
             QMutexLocker lock(&g_instance_mutex);
             g_instance = this;
         }
+        // Focus is applied after the first turn of the event loop, once the scene graph is set up
+        QTimer::singleShot(0, this, [this] {
+            if (!m_window || !m_root_item)
+                return;
+            QFocusEvent focus_in(QEvent::FocusIn);
+            QCoreApplication::sendEvent(m_window, &focus_in);
+            m_window->contentItem()->setFocus(true, Qt::OtherFocusReason);
+            m_root_item->forceActiveFocus(Qt::OtherFocusReason);
+        });
 
         m_active = true;
+        QCoreApplication::instance()->installEventFilter(this);
         emit activeChanged();
         m_dirty = true;
         m_frame_timer.start(33);  // ~30 fps
@@ -209,13 +218,19 @@ namespace model {
 #ifdef Q_OS_ANDROID
         // QImage ARGB32_Premultiplied -> the byte order Android's ARGB_8888 expects (R,G,B,A)
         const QImage rgba = frame.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
-        if (!android::secondary_push_frame(rgba))
-            m_dirty = true;  // dropped: try again on the next tick
+            if (!android::secondary_push_frame(rgba))
+                m_dirty = true;  // dropped: try again on the next tick
 #endif
     }
 
     void SecondaryScreen::hide()
     {
+
+        m_root_item = nullptr;
+
+        if (QCoreApplication *const app = QCoreApplication::instance())
+            app->removeEventFilter(this);
+
         {
             QMutexLocker lock(&g_instance_mutex);
             if (g_instance == this)
@@ -317,6 +332,44 @@ namespace model {
         const QPointF pos(x, y);
         QMouseEvent event(type, pos, pos, pos, button, buttons, Qt::NoModifier);
         QCoreApplication::sendEvent(m_window, &event);
+    }
+
+    bool SecondaryScreen::eventFilter(QObject *watched, QEvent *event) {
+        if (!m_active || !m_window || watched == m_window)
+            return false;
+        if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
+            return false;
+
+        ++m_keys_seen;   // TEMP
+        const char *const last = watched->metaObject()->className();   // TEMP
+
+        // only the window-level delivery: items receive the same event again afterwards
+        if (!qobject_cast<QWindow *>(watched)) {
+            m_debug_keys = QStringLiteral("seen=%1 win=%2 fwd=%3 last=%4 (not a window)")
+                    .arg(m_keys_seen).arg(m_keys_win).arg(m_keys_fwd).arg(
+                    QString::fromLatin1(last));
+            emit debugKeysChanged();
+            return false;
+        }
+        ++m_keys_win;   // TEMP
+
+        // inclusive: send a copy to the secondary window, the original goes on to the main one
+        QKeyEvent copy(*static_cast<QKeyEvent *>(event));
+        QString focus_desc = QStringLiteral("none");
+        if (QQuickItem *const focus_item = m_window->activeFocusItem()) {
+            focus_desc = QString::fromLatin1(focus_item->metaObject()->className());
+            QCoreApplication::sendEvent(m_window, &copy);
+            ++m_keys_fwd;
+        } else if (m_root_item) {
+            QCoreApplication::sendEvent(m_root_item, &copy);   // fallback: no active focus item
+            ++m_keys_fwd;
+        }
+
+        m_debug_keys = QStringLiteral("seen=%1 win=%2 fwd=%3 last=%4 focus=%5")
+                .arg(m_keys_seen).arg(m_keys_win).arg(m_keys_fwd)
+                .arg(QString::fromLatin1(last), focus_desc);   // TEMP
+        emit debugKeysChanged();   // TEMP
+        return false;
     }
 
 } // namespace model
