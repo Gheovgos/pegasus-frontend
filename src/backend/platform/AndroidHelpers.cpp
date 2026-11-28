@@ -26,8 +26,6 @@
 #include <QtAndroidExtras/QAndroidJniObject>
 #include <QUrl>
 #include <QImage>
-#include <QAndroidJniEnvironment>
-#include <QAndroidJniObject>
 #include <cstring>
 
 
@@ -230,31 +228,36 @@ QString to_document_uri(const QString& path)
     return uri_str;
 }
 
-bool has_secondary_display() {
+bool has_secondary_display()
+{
     static constexpr auto JNI_METHOD = "secondaryAvailable";
     static constexpr auto JNI_SIGNATURE = "()Z";
     return QAndroidJniObject::callStaticMethod<jboolean>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
 }
 
-int secondary_width() {
+int secondary_width()
+{
     static constexpr auto JNI_METHOD = "secondaryWidth";
     static constexpr auto JNI_SIGNATURE = "()I";
     return QAndroidJniObject::callStaticMethod<jint>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
 }
 
-int secondary_height() {
+int secondary_height()
+{
     static constexpr auto JNI_METHOD = "secondaryHeight";
     static constexpr auto JNI_SIGNATURE = "()I";
     return QAndroidJniObject::callStaticMethod<jint>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
 }
 
-void secondary_show() {
+void secondary_show()
+{
     static constexpr auto JNI_METHOD = "secondaryShow";
     static constexpr auto JNI_SIGNATURE = "()V";
     QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
 }
 
-bool secondary_push_frame(const QImage &img) {
+bool secondary_push_frame(const QImage &img)
+{
     static const char *const ACTIVITY = "org/pegasus_frontend/android/MainActivity";
 
     QAndroidJniEnvironment env;
@@ -282,7 +285,8 @@ bool secondary_push_frame(const QImage &img) {
     return true;
 }
 
-void secondary_hide() {
+void secondary_hide()
+{
     static constexpr auto JNI_METHOD = "secondaryHide";
     static constexpr auto JNI_SIGNATURE = "()V";
     QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
