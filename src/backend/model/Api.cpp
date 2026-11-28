@@ -22,7 +22,7 @@
 
 
 namespace model {
-ApiObject::ApiObject(const backend::CliArgs &, QObject *parent)
+ApiObject::ApiObject(const backend::CliArgs&, QObject* parent)
     : QObject(parent)
     , m_launch_game_file(nullptr)
     , m_collections(new CollectionListModel(this))
