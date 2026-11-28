@@ -27,7 +27,8 @@ ApiObject::ApiObject(const backend::CliArgs &, QObject *parent)
     , m_collections(new CollectionListModel(this))
     , m_all_games(new GameListModel(this))
 {
-    connect(&m_memory, &model::Memory::dataChanged, this, &ApiObject::memoryChanged);
+    connect(&m_memory, &model::Memory::dataChanged,
+            this, &ApiObject::memoryChanged);
 
     m_secondary.setApi(this);
 }
