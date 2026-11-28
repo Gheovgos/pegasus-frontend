@@ -56,37 +56,29 @@ namespace {
 
 
 namespace model {
-
-    SecondaryScreen::SecondaryScreen(QObject *parent) : QObject(parent)
-    {
+    SecondaryScreen::SecondaryScreen(QObject *parent) : QObject(parent) {
         connect(&m_frame_timer, &QTimer::timeout, this, &SecondaryScreen::pushFrame);
-
         m_display_debounce.setSingleShot(true);
         m_display_debounce.setInterval(250);  // display events often come in bursts
         connect(&m_display_debounce, &QTimer::timeout, this, &SecondaryScreen::onDisplaysChanged);
-
         QMutexLocker lock(&g_mutex);
         g_object = this;
     }
 
-    SecondaryScreen::~SecondaryScreen()
-    {
+    SecondaryScreen::~SecondaryScreen() {
         hide();
-
         QMutexLocker lock(&g_mutex);
         if (g_object == this)
             g_object = nullptr;
     }
 
-    void SecondaryScreen::setApi(QObject* api)
-    {
+    void SecondaryScreen::setApi(QObject *api) {
         Q_ASSERT(api);
         m_api = api;
         // NOTE: no setParent() here, this object is a by-value member of ApiObject
     }
 
-    bool SecondaryScreen::available() const
-    {
+    bool SecondaryScreen::available() const {
 #ifdef Q_OS_ANDROID
         return android::has_secondary_display();
 #else
@@ -94,8 +86,7 @@ namespace model {
 #endif
     }
 
-    void SecondaryScreen::load(const QUrl& qml_file)
-    {
+    void SecondaryScreen::load(const QUrl &qml_file) {
         // Remember the request: if the display is not there (yet), it is retried when it shows up
         m_qml_url = qml_file;
         m_requested = true;
@@ -108,13 +99,13 @@ namespace model {
 
 #ifdef Q_OS_ANDROID
         android::secondary_show();
-    const int width = android::secondary_width();
-    const int height = android::secondary_height();
-    if (width != m_display_width || height != m_display_height) {
-        m_display_width = width;
-        m_display_height = height;
-        emit displayChanged();
-    }
+        const int width = android::secondary_width();
+        const int height = android::secondary_height();
+        if (width != m_display_width || height != m_display_height) {
+            m_display_width = width;
+            m_display_height = height;
+            emit displayChanged();
+        }
 #endif
         if (m_display_width <= 0 || m_display_height <= 0) {
             Log::warning(LOGMSG("Secondary display has invalid metrics"));
@@ -149,6 +140,7 @@ namespace model {
         m_engine = new QQmlEngine(this);
         if (!m_engine->incubationController())
             m_engine->setIncubationController(m_window->incubationController());
+
         m_engine->addImportPath(QStringLiteral("lib/qml"));
         m_engine->addImportPath(QStringLiteral("qml"));
         m_engine->addImageProvider(QStringLiteral("blurhash"), new BlurhashProvider);
@@ -164,17 +156,19 @@ namespace model {
         // 4. Load the QML
         QQmlComponent component(m_engine, qml_file);
         if (component.isError()) {
-            Log::warning(LOGMSG("Secondary screen: QML load failed: %1").arg(component.errorString()));
+            Log::warning(
+                    LOGMSG("Secondary screen: QML load failed: %1").arg(component.errorString()));
             hide();
             return;
         }
-        QObject* root_obj = component.create();
+        QObject *root_obj = component.create();
         if (!root_obj) {
-            Log::warning(LOGMSG("Secondary screen: QML create failed: %1").arg(component.errorString()));
+            Log::warning(
+                    LOGMSG("Secondary screen: QML create failed: %1").arg(component.errorString()));
             hide();
             return;
         }
-        auto* root_item = qobject_cast<QQuickItem*>(root_obj);
+        auto *root_item = qobject_cast<QQuickItem *>(root_obj);
         if (!root_item) {
             Log::warning(LOGMSG("Secondary screen: the root QML element must be an Item"));
             delete root_obj;
@@ -209,8 +203,7 @@ namespace model {
         m_frame_timer.start(33);  // ~30 fps, frames are only produced when the scene changes
     }
 
-    void SecondaryScreen::pushFrame()
-    {
+    void SecondaryScreen::pushFrame() {
         if (!m_active || !m_rc || !m_gl || !m_fbo)
             return;
         if (!m_dirty)
@@ -240,12 +233,11 @@ namespace model {
         // QImage ARGB32_Premultiplied -> the byte order Android's ARGB_8888 expects (R,G,B,A)
         const QImage rgba = frame.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
         if (!android::secondary_push_frame(rgba))
-        m_dirty = true;  // dropped (the Android side is busy): try again on the next tick
+            m_dirty = true;  // dropped (the Android side is busy): try again on the next tick
 #endif
     }
 
-    void SecondaryScreen::hide()
-    {
+    void SecondaryScreen::hide() {
         m_requested = false;
         teardown(true);
     }
@@ -280,6 +272,7 @@ namespace model {
         if (m_gl && m_gl_surface && m_gl->makeCurrent(m_gl_surface)) {
             if (m_rc)
                 m_rc->invalidate();
+
             delete m_fbo;
             m_fbo = nullptr;
             m_gl->doneCurrent();
@@ -295,7 +288,7 @@ namespace model {
 
 #ifdef Q_OS_ANDROID
         if (dismiss_presentation)
-        android::secondary_hide();
+            android::secondary_hide();
 #else
         Q_UNUSED(dismiss_presentation)
 #endif
@@ -331,9 +324,8 @@ namespace model {
 
         // The mutex is held until the event is queued; teardown() clears g_active
         // under the same mutex, so `self` can't be deleted in between.
-        QMetaObject::invokeMethod(self, [self, action, x, y] {
-            self->injectTouch(action, x, y);
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(self, [self, action, x, y] { self->injectTouch(action, x, y); },
+                                  Qt::QueuedConnection);
     }
 
     void SecondaryScreen::injectTouch(int action, float x, float y) {
@@ -384,9 +376,8 @@ namespace model {
         if (!self)
             return;
 
-        QMetaObject::invokeMethod(self, [self] {
-            self->m_display_debounce.start();
-        }, Qt::QueuedConnection);
+        QMetaObject::invokeMethod(self, [self] { self->m_display_debounce.start(); },
+                                  Qt::QueuedConnection);
     }
 
     void SecondaryScreen::onDisplaysChanged() {
@@ -402,21 +393,20 @@ namespace model {
         if (!now_available) {
             if (m_active)
                 teardown(true);  // the request is kept: the screen comes back with the display
+
             return;
         }
 
         bool size_changed = false;
 #ifdef Q_OS_ANDROID
         size_changed = m_active
-        && (android::secondary_width() != m_display_width
+            && (android::secondary_width() != m_display_width
             || android::secondary_height() != m_display_height);
 #endif
         if (!m_active || size_changed)
             load(m_qml_url);
     }
-
 } // namespace model
-
 
 #ifdef Q_OS_ANDROID
 extern "C" JNIEXPORT void JNICALL

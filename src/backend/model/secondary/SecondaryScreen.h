@@ -30,24 +30,20 @@
 #include <QUrl>
 
 class QEvent;
-
 class QOffscreenSurface;
 class QOpenGLContext;
 class QOpenGLFramebufferObject;
-
 class QQmlEngine;
 class QQuickItem;
-
 class QQuickRenderControl;
-
 class QQuickWindow;
 
 namespace model {
-
     class SecondaryScreen : public QObject {
         Q_OBJECT
 
         Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+
         Q_PROPERTY(bool active READ active NOTIFY activeChanged)
 
         Q_PROPERTY(int displayWidth READ displayWidth NOTIFY displayChanged)
@@ -62,14 +58,18 @@ namespace model {
         gameChanged)
 
     public:
-        explicit SecondaryScreen(QObject* parent = nullptr);
+        explicit SecondaryScreen(QObject *parent = nullptr);
+
         ~SecondaryScreen() override;
 
-        void setApi(QObject* api);
+        void setApi(QObject *api);
 
         bool available() const;
+
         bool active() const { return m_active; }
+
         int displayWidth() const { return m_display_width; }
+
         int displayHeight() const { return m_display_height; }
 
         QObject *game() const { return m_game.data(); }
@@ -87,17 +87,15 @@ namespace model {
 
         signals:
                 void availableChanged();
-
         void activeChanged();
-
         void displayChanged();
-
         void gameChanged();
 
     protected:
         bool eventFilter(QObject *watched, QEvent *event) override;
 
-    private slots:
+    private
+        slots:
                 void pushFrame();
 
         void onDisplaysChanged();
@@ -107,18 +105,17 @@ namespace model {
 
         void injectTouch(int action, float x, float y);  // Qt thread only
 
-        QObject* m_api = nullptr;
-        QQmlEngine* m_engine = nullptr;
-        QQuickWindow* m_window = nullptr;
+        QObject *m_api = nullptr;
+        QQmlEngine *m_engine = nullptr;
+        QQuickWindow *m_window = nullptr;
         QQuickItem *m_root_item = nullptr;
-        QQuickRenderControl* m_rc = nullptr;
-        QOpenGLContext* m_gl = nullptr;
-        QOffscreenSurface* m_gl_surface = nullptr;
-        QOpenGLFramebufferObject* m_fbo = nullptr;
+        QQuickRenderControl *m_rc = nullptr;
+        QOpenGLContext *m_gl = nullptr;
+        QOffscreenSurface *m_gl_surface = nullptr;
+        QOpenGLFramebufferObject *m_fbo = nullptr;
         QTimer m_frame_timer;
         QTimer m_display_debounce;
         QPointer <QObject> m_game;
-
         QUrl m_qml_url;
         int m_display_width = 0;
         int m_display_height = 0;
@@ -126,7 +123,5 @@ namespace model {
         bool m_requested = false;
         bool m_last_available = false;
         bool m_dirty = true;
-        int m_stats_dropped = 0;
     };
-
 } // namespace model

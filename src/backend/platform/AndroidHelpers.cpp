@@ -264,6 +264,7 @@ QString to_document_uri(const QString& path)
         QAndroidJniObject buffer = QAndroidJniObject::callStaticObjectMethod(
                 ACTIVITY, "secondaryBeginFrame", "(II)Ljava/nio/ByteBuffer;",
                 static_cast<jint>(img.width()), static_cast<jint>(img.height()));
+
         if (env->ExceptionCheck()) {
             env->ExceptionClear();
             return false;
@@ -289,5 +290,4 @@ QString to_document_uri(const QString& path)
         static constexpr auto JNI_SIGNATURE = "()V";
         QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
     }
-
 } // namespace android
