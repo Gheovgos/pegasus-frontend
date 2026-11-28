@@ -256,15 +256,12 @@ void secondary_show()
     QAndroidJniObject::callStaticMethod<void>(jni_classname(), JNI_METHOD, JNI_SIGNATURE);
 }
 
-bool secondary_push_frame(const QImage &img)
+bool secondary_push_frame(const QImage& img)
 {
-    static const char *const ACTIVITY = "org/pegasus_frontend/android/MainActivity";
-
     QAndroidJniEnvironment env;
     QAndroidJniObject buffer = QAndroidJniObject::callStaticObjectMethod(
-            ACTIVITY, "secondaryBeginFrame", "(II)Ljava/nio/ByteBuffer;",
+            jni_classname(), "secondaryBeginFrame", "(II)Ljava/nio/ByteBuffer;",
             static_cast<jint>(img.width()), static_cast<jint>(img.height()));
-
     if (env->ExceptionCheck()) {
         env->ExceptionClear();
         return false;
@@ -272,16 +269,16 @@ bool secondary_push_frame(const QImage &img)
     if (!buffer.isValid())
         return false;  // the previous frame is still being consumed
 
-    void *const dst = env->GetDirectBufferAddress(buffer.object());
+    void* const dst = env->GetDirectBufferAddress(buffer.object());
     const jlong capacity = env->GetDirectBufferCapacity(buffer.object());
     const qint64 size = img.sizeInBytes();
     if (!dst || capacity < size || img.bytesPerLine() != img.width() * 4) {
-        QAndroidJniObject::callStaticMethod<void>(ACTIVITY, "secondaryAbortFrame", "()V");
+        QAndroidJniObject::callStaticMethod<void>(jni_classname(), "secondaryAbortFrame", "()V");
         return false;
     }
 
     std::memcpy(dst, img.constBits(), static_cast<size_t>(size));
-    QAndroidJniObject::callStaticMethod<void>(ACTIVITY, "secondaryCommitFrame", "()V");
+    QAndroidJniObject::callStaticMethod<void>(jni_classname(), "secondaryCommitFrame", "()V");
     return true;
 }
 

@@ -50,13 +50,13 @@
 
 namespace {
     QMutex g_mutex;
-    model::SecondaryScreen *g_active = nullptr;  // current session: receives touch input
-    model::SecondaryScreen *g_object = nullptr;  // alive object: receives display changes
+    model::SecondaryScreen* g_active = nullptr;  // current session: receives touch input
+    model::SecondaryScreen* g_object = nullptr;  // alive object: receives display changes
 } // namespace
 
 
 namespace model {
-SecondaryScreen::SecondaryScreen(QObject *parent) : QObject(parent)
+SecondaryScreen::SecondaryScreen(QObject* parent) : QObject(parent)
 {
     connect(&m_frame_timer, &QTimer::timeout, this, &SecondaryScreen::pushFrame);
     m_display_debounce.setSingleShot(true);
@@ -250,7 +250,7 @@ void SecondaryScreen::teardown(bool dismiss_presentation)
 {
     m_root_item = nullptr;
 
-    if (QCoreApplication *const app = QCoreApplication::instance())
+    if (QCoreApplication* const app = QCoreApplication::instance())
         app->removeEventFilter(this);
 
     {
@@ -299,7 +299,7 @@ void SecondaryScreen::teardown(bool dismiss_presentation)
 #endif
 }
 
-void SecondaryScreen::setGame(QObject *game) {
+void SecondaryScreen::setGame(QObject* game) {
     if (m_game == game)
         return;
 
@@ -323,7 +323,7 @@ void SecondaryScreen::setGame(QObject *game) {
 
 void SecondaryScreen::postTouch(int action, float x, float y) {
     QMutexLocker lock(&g_mutex);
-    SecondaryScreen *const self = g_active;
+    SecondaryScreen* const self = g_active;
     if (!self)
         return;
 
@@ -358,7 +358,7 @@ void SecondaryScreen::injectTouch(int action, float x, float y) {
     QCoreApplication::sendEvent(m_window, &event);
 }
 
-bool SecondaryScreen::eventFilter(QObject *watched, QEvent *event) {
+bool SecondaryScreen::eventFilter(QObject* watched, QEvent* event) {
     if (!m_active || !m_root_item)
         return false;
     if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
@@ -376,7 +376,7 @@ bool SecondaryScreen::eventFilter(QObject *watched, QEvent *event) {
 
 void SecondaryScreen::postDisplaysChanged() {
     QMutexLocker lock(&g_mutex);
-    SecondaryScreen *const self = g_object;
+    SecondaryScreen* const self = g_object;
     if (!self)
         return;
 

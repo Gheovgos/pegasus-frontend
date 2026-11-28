@@ -57,9 +57,9 @@ public:
     bool active() const { return m_active; }
     int displayWidth() const { return m_display_width; }
     int displayHeight() const { return m_display_height; }
-    QObject *game() const { return m_game.data(); }
-    void setGame(QObject *game);
-    Q_INVOKABLE void load(const QUrl &qml_file);
+    QObject* game() const { return m_game.data(); }
+    void setGame(QObject* game);
+    Q_INVOKABLE void load(const QUrl& qml_file);
     Q_INVOKABLE void hide();
 
     // Thread-safe: called from the Android UI thread through JNI
@@ -74,7 +74,7 @@ public:
         void gameChanged();
 
 protected:
-    bool eventFilter(QObject *watched, QEvent *event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void pushFrame();
@@ -87,14 +87,14 @@ private:
     QObject* m_api = nullptr;
     QQmlEngine* m_engine = nullptr;
     QQuickWindow* m_window = nullptr;
-    QQuickItem *m_root_item = nullptr;
+    QQuickItem* m_root_item = nullptr;
     QQuickRenderControl* m_rc = nullptr;
     QOpenGLContext* m_gl = nullptr;
     QOffscreenSurface* m_gl_surface = nullptr;
     QOpenGLFramebufferObject* m_fbo = nullptr;
     QTimer m_frame_timer;
     QTimer m_display_debounce;
-    QPointer <QObject> m_game;
+    QPointer<QObject> m_game;
     QUrl m_qml_url;
     int m_display_width = 0;
     int m_display_height = 0;

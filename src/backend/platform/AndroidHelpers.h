@@ -43,7 +43,7 @@ int secondary_width();
 int secondary_height();
 void secondary_show();
 // Returns false if the frame was dropped (the Android side is still busy)
-bool secondary_push_frame(const QImage &rgba_premultiplied);
+bool secondary_push_frame(const QImage& rgba_premultiplied);
 void secondary_hide();
 
 } // namespace android
