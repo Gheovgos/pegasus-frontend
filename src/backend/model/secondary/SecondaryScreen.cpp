@@ -299,7 +299,8 @@ void SecondaryScreen::teardown(bool dismiss_presentation)
 #endif
 }
 
-void SecondaryScreen::setGame(QObject* game) {
+void SecondaryScreen::setGame(QObject* game)
+{
     if (m_game == game)
         return;
 
@@ -321,7 +322,8 @@ void SecondaryScreen::setGame(QObject* game) {
     m_dirty = true;
 }
 
-void SecondaryScreen::postTouch(int action, float x, float y) {
+void SecondaryScreen::postTouch(int action, float x, float y)
+{
     QMutexLocker lock(&g_mutex);
     SecondaryScreen* const self = g_active;
     if (!self)
@@ -332,7 +334,8 @@ void SecondaryScreen::postTouch(int action, float x, float y) {
     QMetaObject::invokeMethod(self, [self, action, x, y] { self->injectTouch(action, x, y); }, Qt::QueuedConnection);
 }
 
-void SecondaryScreen::injectTouch(int action, float x, float y) {
+void SecondaryScreen::injectTouch(int action, float x, float y)
+{
     if (!m_active || !m_window)
         return;
 
@@ -358,7 +361,8 @@ void SecondaryScreen::injectTouch(int action, float x, float y) {
     QCoreApplication::sendEvent(m_window, &event);
 }
 
-bool SecondaryScreen::eventFilter(QObject* watched, QEvent* event) {
+bool SecondaryScreen::eventFilter(QObject* watched, QEvent* event)
+{
     if (!m_active || !m_root_item)
         return false;
     if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
@@ -374,7 +378,8 @@ bool SecondaryScreen::eventFilter(QObject* watched, QEvent* event) {
     return false;
 }
 
-void SecondaryScreen::postDisplaysChanged() {
+void SecondaryScreen::postDisplaysChanged()
+{
     QMutexLocker lock(&g_mutex);
     SecondaryScreen* const self = g_object;
     if (!self)
@@ -383,7 +388,8 @@ void SecondaryScreen::postDisplaysChanged() {
     QMetaObject::invokeMethod(self, [self] { self->m_display_debounce.start(); }, Qt::QueuedConnection);
 }
 
-void SecondaryScreen::onDisplaysChanged() {
+void SecondaryScreen::onDisplaysChanged()
+{
     const bool now_available = available();
     if (now_available != m_last_available) {
         m_last_available = now_available;
