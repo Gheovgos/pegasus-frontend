@@ -39,89 +39,68 @@ class QQuickRenderControl;
 class QQuickWindow;
 
 namespace model {
-    class SecondaryScreen : public QObject {
-        Q_OBJECT
+class SecondaryScreen : public QObject {
+    Q_OBJECT
 
-        Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    Q_PROPERTY(bool available READ available NOTIFY availableChanged)
+    Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+    Q_PROPERTY(int displayWidth READ displayWidth NOTIFY displayChanged)
+    Q_PROPERTY(int displayHeight READ displayHeight NOTIFY displayChanged)
+    Q_PROPERTY(QObject* game READ game WRITE setGame NOTIFY gameChanged)
 
-        Q_PROPERTY(bool active READ active NOTIFY activeChanged)
+public:
+    explicit SecondaryScreen(QObject* parent = nullptr);
+    ~SecondaryScreen() override;
 
-        Q_PROPERTY(int displayWidth READ displayWidth NOTIFY displayChanged)
+    void setApi(QObject* api);
+    bool available() const;
+    bool active() const { return m_active; }
+    int displayWidth() const { return m_display_width; }
+    int displayHeight() const { return m_display_height; }
+    QObject *game() const { return m_game.data(); }
+    void setGame(QObject *game);
+    Q_INVOKABLE void load(const QUrl &qml_file);
+    Q_INVOKABLE void hide();
 
-        Q_PROPERTY(int displayHeight READ displayHeight NOTIFY displayChanged)
+    // Thread-safe: called from the Android UI thread through JNI
+    static void postTouch(int action, float x, float y);
 
-        Q_PROPERTY(QObject
-        *
-        game READ
-        game WRITE
-        setGame NOTIFY
-        gameChanged)
+    static void postDisplaysChanged();
 
-    public:
-        explicit SecondaryScreen(QObject *parent = nullptr);
-
-        ~SecondaryScreen() override;
-
-        void setApi(QObject *api);
-
-        bool available() const;
-
-        bool active() const { return m_active; }
-
-        int displayWidth() const { return m_display_width; }
-
-        int displayHeight() const { return m_display_height; }
-
-        QObject *game() const { return m_game.data(); }
-
-        void setGame(QObject *game);
-
-        Q_INVOKABLE void load(const QUrl &qml_file);
-
-        Q_INVOKABLE void hide();
-
-        // Thread-safe: called from the Android UI thread through JNI
-        static void postTouch(int action, float x, float y);
-
-        static void postDisplaysChanged();
-
-        signals:
-                void availableChanged();
+    signals:
+        void availableChanged();
         void activeChanged();
         void displayChanged();
         void gameChanged();
 
-    protected:
-        bool eventFilter(QObject *watched, QEvent *event) override;
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
-    private
-        slots:
-                void pushFrame();
+private slots:
+    void pushFrame();
+    void onDisplaysChanged();
 
-        void onDisplaysChanged();
+private:
+    void teardown(bool dismiss_presentation);
+    void injectTouch(int action, float x, float y);  // Qt thread only
 
-    private:
-        void teardown(bool dismiss_presentation);
-
-        void injectTouch(int action, float x, float y);  // Qt thread only
-
-        QObject *m_api = nullptr;
-        QQmlEngine *m_engine = nullptr;
-        QQuickWindow *m_window = nullptr;
-        QQuickItem *m_root_item = nullptr;
-        QQuickRenderControl *m_rc = nullptr;
-        QOpenGLContext *m_gl = nullptr;
-        QOffscreenSurface *m_gl_surface = nullptr;
-        QOpenGLFramebufferObject *m_fbo = nullptr;
-        QTimer m_frame_timer;
-        QTimer m_display_debounce;
-        QPointer <QObject> m_game;
-        QUrl m_qml_url;
-        int m_display_width = 0;
-        int m_display_height = 0;
-        bool m_active = false;
-        bool m_requested = false;
-        bool m_last_available = false;
-        bool m_dirty = true;
-    };
+    QObject* m_api = nullptr;
+    QQmlEngine* m_engine = nullptr;
+    QQuickWindow* m_window = nullptr;
+    QQuickItem *m_root_item = nullptr;
+    QQuickRenderControl* m_rc = nullptr;
+    QOpenGLContext* m_gl = nullptr;
+    QOffscreenSurface* m_gl_surface = nullptr;
+    QOpenGLFramebufferObject* m_fbo = nullptr;
+    QTimer m_frame_timer;
+    QTimer m_display_debounce;
+    QPointer <QObject> m_game;
+    QUrl m_qml_url;
+    int m_display_width = 0;
+    int m_display_height = 0;
+    bool m_active = false;
+    bool m_requested = false;
+    bool m_last_available = false;
+    bool m_dirty = true;
+};
 } // namespace model
